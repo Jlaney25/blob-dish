@@ -149,11 +149,11 @@ window.blobNet={join(name,opts){return new Promise((resolve,reject)=>{
 {
 const $=i=>document.getElementById(i);
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
-const WORLD=4000,PELLETS=700,THORNS=16,BOTS=12,ART=location.href.split('#')[0];
+const WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
 const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Thorn shuffle! The thorns moved','Power-up party! Power-ups everywhere'];
-const NAMES=['Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
+const NAMES=['Bloop','Gobbles','Muncho','Sludge','Fizz','Biscuit','Turbo','Grub','Noodle','Pickles','Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
 const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let W=0,H=0,dpr=1;
 const rad=m=>Math.sqrt(m)*6+2, spd=m=>Math.max(60,420*Math.pow(m,-0.25));
@@ -176,7 +176,7 @@ function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);
 
 // ---- world pieces: pellets and thorns come from a shared seed, so friends in a room see the same ones
-function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?6:1);p.pw=r<.012?'speed':r<.022?'mega':r<.03?'magnet':r<.039?'gun':r<.042?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
+function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?8:1);p.pw=r<.004?'speed':r<.007?'mega':r<.0095?'magnet':r<.012?'gun':r<.013?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
 function setThorn(i){const t=thorns[i];t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
 function resetWorld(){
   pellets=[];thorns=[];ejecta=[];
@@ -194,7 +194,7 @@ function spawn(o,m){const p=freeSpot(300);o.cells=[mkCell(o,p.x,p.y,m)];o.alive=
 function makeBots(){
   const used=new Set(owners.map(o=>o.oid)),names=[...NAMES].sort(()=>Math.random()-.5);
   for(let i=0;owners.filter(o=>o.bot).length<BOTS&&i<40;i++){const oid='b'+i;if(used.has(oid))continue;
-    const o={oid,name:names[i%names.length],ci:i%COLORS.length,bot:true,cells:[]};o.color=COLORS[o.ci];spawn(o,rnd(10,i<4?160:60));owners.push(o)}
+    const o={oid,name:names[i%names.length],ci:i%COLORS.length,bot:true,cells:[],kind:KINDS[i%KINDS.length]};o.color=COLORS[o.ci];spawn(o,rnd(10,i<4?160:60));owners.push(o)}
 }
 const dropBots=()=>{owners=owners.filter(o=>!o.bot)};
 
@@ -215,7 +215,9 @@ $('name').addEventListener('keydown',e=>{if(e.key==='Enter')startGame()});
 // ---- actions
 function mass(o){let s=0;for(const c of o.cells)s+=c.m;return s}
 function center(o){let x=0,y=0,s=0;for(const c of o.cells){x+=c.x*c.m;y+=c.y*c.m;s+=c.m}return s?{x:x/s,y:y/s}:{x:WORLD/2,y:WORLD/2}}
-const maxCells=o=>o.bot?4:16;
+const maxCells=o=>o.bot?3:16;
+// bot personalities: hunters chase hard and split, cowards run early, grazers mostly eat dots, wildcards do random stuff
+const KINDS=['hunter','coward','grazer','wild','hunter','grazer'];
 const mergeDelay=m=>Math.min(25,7+m*0.02);
 function split(o,tx,ty){
   const list=[...o.cells].sort((a,b)=>b.m-a.m);
@@ -249,20 +251,22 @@ function renderFeed(){$('feed').replaceChildren(...feed.map(f=>{const d=document
 
 // ---- bot brain (in a room, it runs on one player's device and is shared with everyone)
 function think(o){
+  const kd=o.kind||'hunter',fear=kd==='coward'?520:kd==='hunter'?180:260,reach=kd==='hunter'?800:kd==='grazer'?160:kd==='coward'?260:520;
+  if(kd==='wild'&&Math.random()<.06){o.ai.tx=rnd(200,WORLD-200);o.ai.ty=rnd(200,WORLD-200);o.ai.t=1.2;return}
   const me=o.cells.reduce((a,b)=>b.m>a.m?b:a),cen=center(o);
   let fx=0,fy=0,threat=false,prey=null,ps=0;
   for(const p of allOwners()){if(p===o||!p.alive)continue;
     for(const c of p.cells){
       const dist=Math.hypot(c.x-me.x,c.y-me.y)||1,gap=dist-c.r-me.r;
-      if(c.m>me.m*1.25&&gap<260+c.r*.6){const w=500/(Math.max(gap,0)+60);fx+=(me.x-c.x)/dist*w;fy+=(me.y-c.y)/dist*w;threat=true}
-      else if(me.m>c.m*1.3&&gap<520){const s=c.m/(gap+120);if(s>ps){ps=s;prey=c}}
+      if(c.m>me.m*1.25&&gap<fear+c.r*.6){const w=500/(Math.max(gap,0)+60);fx+=(me.x-c.x)/dist*w;fy+=(me.y-c.y)/dist*w;threat=true}
+      else if(me.m>c.m*1.3&&gap<reach){const s=c.m/(gap+120);if(s>ps){ps=s;prey=c}}
     }}
   if(me.m>130)for(const t of thorns){const d=Math.hypot(t.x-me.x,t.y-me.y)||1;if(d<me.r+t.r+120){const w=3/(Math.max(d-me.r,1)/60+.5);fx+=(me.x-t.x)/d*w;fy+=(me.y-t.y)/d*w}}
   if(threat){const m=200;if(me.x<m)fx+=2;if(me.x>WORLD-m)fx-=2;if(me.y<m)fy+=2;if(me.y>WORLD-m)fy-=2;
     const l=Math.hypot(fx,fy)||1;o.ai.tx=me.x+fx/l*600;o.ai.ty=me.y+fy/l*600;return}
   if(prey){o.ai.tx=prey.x;o.ai.ty=prey.y;
     const d=Math.hypot(prey.x-me.x,prey.y-me.y);
-    if(me.m>prey.m*2.7&&d<me.r+260&&o.cells.length<3&&prey.m>12&&Math.random()<.25)split(o,prey.x,prey.y);
+    if(me.m>prey.m*2.7&&d<me.r+260&&o.cells.length<3&&prey.m>12&&Math.random()<(kd==='hunter'?.45:kd==='wild'?.3:.12))split(o,prey.x,prey.y);
     return}
   let bp=null,bd=1e9;for(let i=0;i<pellets.length;i+=3){const p=pellets[i];const d=Math.abs(p.x-cen.x)+Math.abs(p.y-cen.y)-(p.gold?300:0);if(d<bd){bd=d;bp=p}}
   if(bp&&bd<700){o.ai.tx=bp.x;o.ai.ty=bp.y}
