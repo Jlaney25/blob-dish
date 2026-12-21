@@ -202,7 +202,7 @@ addEventListener('unhandledrejection',e=>blobLog('ERROR (promise) '+String(e.rea
 addEventListener('pagehide',()=>blobLog('page closing/hidden by the phone'));
 {let nt='';try{nt=performance.getEntriesByType('navigation')[0].type}catch(e){}blobLog('page loaded'+(nt==='reload'?' (RELOADED: the phone or browser restarted the page)':nt?' ('+nt+')':''))}
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
-const VER='v11',MAXP=60000,WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
+const VER='v12',MAXP=60000,WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
 const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Quick merge! Split pieces rejoin fast'];
@@ -449,7 +449,19 @@ function credit(oid,cellId,m,victim,last){
   c.m+=m;c.r=rad(c.m);
   if(o===player&&last){stats.eaten++;say('You ate '+victim)}
 }
+// ---- resume after a reload: your size, lives and stats are saved every second (kept 3 minutes)
+function saveResume(){if(!running||!player||!player.alive)return;try{localStorage.setItem('blobResume',JSON.stringify({code:roomCode||'',t:Date.now(),lives,stats:{max:stats.max,eaten:stats.eaten,age:now-stats.t0},ci:player.ci,cells:player.cells.slice(0,16).map(c=>[Math.round(c.x),Math.round(c.y),Math.round(c.m*10)/10])}))}catch(e){}}
+function loadResume(code){try{const r=JSON.parse(localStorage.getItem('blobResume')||'null');if(r&&r.code===(code||'')&&Date.now()-r.t<180000&&Array.isArray(r.cells)&&r.cells.length)return r}catch(e){}return null}
+function applyResume(r){
+  player.cells=r.cells.filter(Array.isArray).map(a=>mkCell(player,clampW(num(a[0],2000)),clampW(num(a[1],2000)),Math.max(10,Math.min(50000,num(a[2],12)))));
+  if(!player.cells.length)return;
+  lives=Math.max(1,Math.min(5,r.lives|0));player.ci=Math.abs(r.ci|0)%COLORS.length;player.color=COLORS[player.ci];
+  stats.max=Math.max(num(r.stats&&r.stats.max,12),mass(player));stats.eaten=num(r.stats&&r.stats.eaten,0)|0;stats.t0=now-num(r.stats&&r.stats.age,0);
+  for(const c of player.cells)c.mergeAt=now+3;
+  say('Welcome back! Mass '+Math.round(mass(player))+', ♥ '+lives);blobLog('resumed progress: mass '+Math.round(mass(player))+', lives '+lives);
+}
 function gameOver(){
+  try{localStorage.removeItem('blobResume')}catch(e){}
   running=false;try{sessionStorage.removeItem('blobPlaying')}catch(e){}blobLog('game over');const m=Math.round(stats.max);if(m>best){best=m;save()}
   setTimeout(()=>{$('sMax').textContent=m;$('sEat').textContent=stats.eaten;$('sTime').textContent=Math.round(now-stats.t0)+'s';
     $('overBy').textContent='Swallowed by '+stats.by+'.';$('over').hidden=false;$('again').focus()},900);
@@ -488,7 +500,7 @@ async function leaveRoom(){
 $('newroom').addEventListener('click',()=>joinRoom(newCode()));
 $('join').addEventListener('click',()=>joinRoom($('code').value));
 $('code').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('code').value)});
-$('leave').addEventListener('click',()=>{const b=$('leave');if(b.dataset.sure){leaveRoom();b.textContent='Leave';delete b.dataset.sure}else{b.dataset.sure=1;b.textContent='Tap again';setTimeout(()=>{delete b.dataset.sure;b.textContent='Leave'},2500)}});
+$('leave').addEventListener('click',()=>{const b=$('leave');if(b.dataset.sure){try{localStorage.removeItem('blobResume')}catch(e){}leaveRoom();b.textContent='Leave';delete b.dataset.sure}else{b.dataset.sure=1;b.textContent='Tap again';setTimeout(()=>{delete b.dataset.sure;b.textContent='Leave'},2500)}});
 $('copy').addEventListener('click',()=>{
   const link=ART+'#room-'+(roomCode||'').toLowerCase(),txt='Play Blob Dish with me! Room code '+roomCode+': '+link;
   const ok=()=>{$('copy').textContent='Copied!';setTimeout(()=>$('copy').textContent='Copy invite link',1800)};
@@ -656,7 +668,7 @@ function hud(){
   $('lbl').replaceChildren(...lis);
   if(feed.length&&now-feed[0].at>5){feed.shift();renderFeed()}
 }
-let last=0,hudT=0,presT=0,peerT=0;
+let last=0,hudT=0,presT=0,peerT=0,saveT=1;
 let errN=0;
 function guard(f){try{f()}catch(e){errN++;console.error(e);blobLog('ERROR '+String(e&&e.stack||e).slice(0,140));if(errN<4)say('Oops, glitch skipped ('+String(e&&e.message||e).slice(0,40)+')')}}
 function loop(t){
@@ -665,7 +677,8 @@ function loop(t){
   const dt=Math.min(1/30,(t-last)/1000||0);last=t;
   if(!document.hidden||nroom){guard(()=>step(dt));if(!document.hidden)guard(draw);if((hudT-=dt)<=0){hudT=.25;guard(hud)}
     if(nroom&&(presT-=dt)<=0){presT=.1;guard(()=>nroom.presence(buildPresence()).catch(()=>{}))}
-    if(nroom&&(peerT-=dt)<=0){peerT=.5;guard(()=>ingest(nroom.peers()))}}
+    if(nroom&&(peerT-=dt)<=0){peerT=.5;guard(()=>ingest(nroom.peers()))}
+    if((saveT-=dt)<=0){saveT=1;guard(saveResume)}}
 }
 function envChecks(){
   $('ver').textContent=VER;const w=[];
@@ -683,7 +696,8 @@ function start(data){
   resize();resetWorld();makeBots();requestAnimationFrame(loop);
   const m=/^#room-([a-z0-9]{4})$/i.exec(location.hash||'');
   if(m){$('code').value=m[1].toUpperCase();let was='';try{was=sessionStorage.getItem('blobPlaying')||''}catch(e){}
-    joinRoom(m[1]).then(()=>{if(nroom&&was===roomCode){startGame();say('Rejoined after the page reloaded');blobLog('auto-rejoined room '+roomCode)}})}
+    joinRoom(m[1]).then(()=>{if(!nroom)return;const r=loadResume(roomCode);if(was===roomCode||r){startGame();if(r)applyResume(r);else say('Rejoined after the page reloaded');blobLog('auto-rejoined room '+roomCode)}})}
+  else{const r=loadResume('');if(r){startGame();applyResume(r)}}
 }
 window.__blob={ingest,get thorns(){return thorns},get errN(){return errN},get now(){return now},get owners(){return owners},get remotes(){return remotes},get player(){return player},get isHost(){return isHost},get pellets(){return pellets},step,startGame,joinRoom,input,buildPresence};
 start({});
