@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0a2530;--ink:#eafaf7;--pink:#ff4f8b;--lime:#b6f03c;--claude-font-family:"Baloo 2",sans-serif;--claude-radius:14px}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 "Baloo 2",system-ui,sans-serif;overscroll-behavior:none}
 body{position:fixed;inset:0;user-select:none;-webkit-user-select:none}
 canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -202,7 +202,7 @@ addEventListener('unhandledrejection',e=>blobLog('ERROR (promise) '+String(e.rea
 addEventListener('pagehide',()=>blobLog('page closing/hidden by the phone'));
 {let nt='';try{nt=performance.getEntriesByType('navigation')[0].type}catch(e){}blobLog('page loaded'+(nt==='reload'?' (RELOADED: the phone or browser restarted the page)':nt?' ('+nt+')':''))}
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
-const VER='v9',WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
+const VER='v10',MAXP=60000,WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
 const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Quick merge! Split pieces rejoin fast'];
@@ -499,9 +499,9 @@ function buildPresence(){
   const P={v:2,ver:VER,ck:Date.now()+clockOff,pg:recentP,pc:[chunkAt,pellets.slice(chunkAt,chunkAt+60).map(p=>p.g)],tg:thorns.map(t=>t.g),d:myDmg,bl:bullets.slice(-12).map(b=>[Math.round(b.x),Math.round(b.y)]),t:myT,n:player?player.name:$('name').value.trim().slice(0,14),c:player?player.ci:0,al:live?1:0,cl:live?cellsOf(player):[],a:player?[Math.round(player.tx||0),Math.round(player.ty||0)]:[0,0],e:myEats,ej:ejecta.slice(-20).map(e=>[e.id,Math.round(e.x),Math.round(e.y),e.ci]),h:isHost?1:0,b:null};
   if(isHost)P.b=owners.filter(o=>o.bot).map(o=>[o.oid,o.name,o.ci,cellsOf(o),Math.round(o.tx||0),Math.round(o.ty||0)]);
   chunkAt=(chunkAt+60)%PELLETS;
-  if(JSON.stringify(P).length>3900)P.ej=[];
-  if(JSON.stringify(P).length>3900)P.pg=P.pg.slice(-20);
-  if(JSON.stringify(P).length>3900&&P.b)P.b.forEach(b=>b[3]=b[3].slice(0,1));
+  if(JSON.stringify(P).length>MAXP)P.ej=[];
+  if(JSON.stringify(P).length>MAXP)P.pg=P.pg.slice(-20);
+  for(const keep of [3,2,1])if(JSON.stringify(P).length>MAXP&&P.b)P.b.forEach(b=>{b[3]=b[3].sort((x,y)=>y[3]-x[3]).slice(0,keep)});
   return P;
 }
 function upsert(seen,peer,oid,name,ci,bot,cells,aim){
@@ -560,7 +560,8 @@ function ingest(peers){
   for(const pk of [...remoteEj.keys()])if(!peers.some(p=>p.peer===pk)){remoteEj.delete(pk);remoteBl.delete(pk)}
   if(done.size>4000)done.clear();if(ateEj.size>4000)ateEj.clear();
   const humans=peers.filter(p=>p.presence&&p.presence.v===2);
-  $('who').textContent=humans.length<=1?'Just you so far. Send your friend the code.':humans.length+' players here: '+humans.map(p=>p.sameTab?'you':String(p.presence.n||'someone').slice(0,14)).join(', ');
+  const whoT=humans.length<=1?'Just you so far. Send your friend the code.':humans.length+' players here: '+humans.map(p=>p.sameTab?'you':String(p.presence.n||'someone').slice(0,14)).join(', ');
+  if($('who').textContent!==whoT)$('who').textContent=whoT;
 }
 
 // ---- input
