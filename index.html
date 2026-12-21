@@ -152,7 +152,7 @@ const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d'
 const WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
-const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Power-up party! Power-ups everywhere'];
+const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Quick merge! Split pieces rejoin fast'];
 const NAMES=['Bloop','Gobbles','Muncho','Sludge','Fizz','Biscuit','Turbo','Grub','Noodle','Pickles','Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
 const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let W=0,H=0,dpr=1;
@@ -176,8 +176,8 @@ function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);
 
 // ---- world pieces: pellets and thorns come from a shared seed, so friends in a room see the same ones
-function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?8:1);p.pw=r<.004?'speed':r<.007?'mega':r<.0095?'magnet':r<.012?'gun':r<.013?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
-function setThorn(i){const t=thorns[i];t.safe=now+3;t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
+function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3);p.pw=r<.004?'speed':r<.007?'mega':r<.0095?'magnet':r<.012?'gun':r<.013?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
+function setThorn(i){const t=thorns[i];if(t.sg!==t.g){t.sg=t.g;t.safe=now+(t.g?3:0)}t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
 function resetWorld(){
   pellets=[];thorns=[];ejecta=[];
   for(let i=0;i<PELLETS;i++){pellets.push({g:0});setPellet(i)}
@@ -215,10 +215,10 @@ $('name').addEventListener('keydown',e=>{if(e.key==='Enter')startGame()});
 // ---- actions
 function mass(o){let s=0;for(const c of o.cells)s+=c.m;return s}
 function center(o){let x=0,y=0,s=0;for(const c of o.cells){x+=c.x*c.m;y+=c.y*c.m;s+=c.m}return s?{x:x/s,y:y/s}:{x:WORLD/2,y:WORLD/2}}
-const maxCells=o=>o.bot?3:16;
+const maxCells=o=>o.bot?6:16;
 // bot personalities: hunters chase hard and split, cowards run early, grazers mostly eat dots, wildcards do random stuff
 const KINDS=['hunter','coward','grazer','wild','hunter','grazer'];
-const mergeDelay=m=>Math.min(25,7+m*0.02);
+const mergeDelay=m=>Math.min(25,7+m*0.02)*(ev&&ev.type===3?.3:1);
 function split(o,tx,ty){
   const list=[...o.cells].sort((a,b)=>b.m-a.m);
   for(const c of list){
@@ -266,7 +266,7 @@ function think(o){
     const l=Math.hypot(fx,fy)||1;o.ai.tx=me.x+fx/l*600;o.ai.ty=me.y+fy/l*600;return}
   if(prey){o.ai.tx=prey.x;o.ai.ty=prey.y;
     const d=Math.hypot(prey.x-me.x,prey.y-me.y);
-    if(me.m>prey.m*2.7&&d<me.r+260&&o.cells.length<3&&prey.m>12&&Math.random()<(kd==='hunter'?.45:kd==='wild'?.3:.12))split(o,prey.x,prey.y);
+    if(me.m>prey.m*2.7&&d<me.r+260&&o.cells.length<2&&prey.m>12&&Math.random()<(kd==='hunter'?.45:kd==='wild'?.3:.12))split(o,prey.x,prey.y);
     return}
   let bp=null,bd=1e9;for(let i=0;i<pellets.length;i+=3){const p=pellets[i];const d=Math.abs(p.x-cen.x)+Math.abs(p.y-cen.y)-(p.gold?300:0);if(d<bd){bd=d;bp=p}}
   if(bp&&bd<700){o.ai.tx=bp.x;o.ai.ty=bp.y}
@@ -274,15 +274,20 @@ function think(o){
 }
 
 // ---- simulation
+const recentP=[];let chunkAt=0;
+function bumpPellet(i){pellets[i].g++;setPellet(i);recentP.push([i,pellets[i].g]);if(recentP.length>60)recentP.shift()}
 function eatPellets(c,credit){
-  const r2=c.r*c.r,x0=c.x-c.r,x1=c.x+c.r,y0=c.y-c.r,y1=c.y+c.r;
+  const rr=c.r+(c.o.magnet>now?150:0),r2=rr*rr,x0=c.x-rr,x1=c.x+rr,y0=c.y-rr,y1=c.y+rr;
   for(let i=0;i<pellets.length;i++){const p=pellets[i];if(p.x<x0||p.x>x1||p.y<y0||p.y>y1)continue;const dx=p.x-c.x,dy=p.y-c.y;
     if(dx*dx+dy*dy<r2){if(credit){c.m+=p.m*(ev&&ev.type===1&&!p.pw?3:1);const me=c.o===player;
-      if(p.pw==='speed'){c.o.boost=now+5;if(me)say('Speed boost!')}else if(p.pw==='mega'){if(me)say('Mega dot: +30!')}else if(p.pw==='magnet'){c.o.magnet=now+7;if(me)say('Magnet: dots fly to you!')}else if(p.pw==='gun'){c.o.gun=now+10;if(me)say('Blaster! Auto-firing for 10s')}else if(p.pw==='life'&&me){lives=Math.min(5,lives+1);say('Extra life! ♥ '+lives)}}p.g++;setPellet(i)}}
+      if(p.pw==='speed'){c.o.boost=now+5;if(me)say('Speed boost!')}else if(p.pw==='mega'){if(me)say('Mega dot: +30!')}else if(p.pw==='magnet'){c.o.magnet=now+7;if(me)say('Magnet: dots fly to you!')}else if(p.pw==='gun'){c.o.gun=now+10;if(me)say('Blaster! Auto-firing for 10s')}else if(p.pw==='life'&&me){lives=Math.min(5,lives+1);say('Extra life! ♥ '+lives)}}bumpPellet(i)}}
 }
-function popThorns(c,local){
-  if(c.m<=130)return;
-  for(let i=0;i<thorns.length;i++){const t=thorns[i];if(t.safe>now)continue;if(Math.hypot(t.x-c.x,t.y-c.y)<c.r-t.r*.3){respawnThorn(i);if(local)pop(c);return}}
+// a thorn only bursts a big blob that moves INTO it: if a thorn shows up on top of you, it can't hurt you until you've left it
+function popThorns(c){
+  const near=c.near||(c.near=[]);
+  for(let i=0;i<thorns.length;i++){const t=thorns[i],inside=Math.hypot(t.x-c.x,t.y-c.y)<c.r-t.r*.3;
+    if(!inside){near[i]=t.g;continue}
+    if(c.m>130&&near[i]===t.g&&!(t.safe>now)){near.length=0;respawnThorn(i);pop(c);return}}
 }
 // random events: every 40s, picked from the shared seed and the clock, so friends in a room get the same one
 let ev=null,lastEvN=-1;
@@ -307,7 +312,6 @@ function step(dt){
   now+=dt;
   for(const t of thorns)t.a+=dt*.3;
   tickEvent();
-  for(const o of owners)if(o.alive&&o.magnet>now)for(const c of o.cells){const R2=(c.r+260)**2;for(const p of pellets){const dx=c.x-p.x,dy=c.y-p.y,d2=dx*dx+dy*dy;if(d2<R2&&d2>1){const d=Math.sqrt(d2);p.x+=dx/d*500*dt;p.y+=dy/d*500*dt}}}
   for(const o of owners){if(!o.alive)continue;
     let tx,ty,f=1;
     if(o.bot){if((o.ai.t-=dt)<=0){o.ai.t=.18+Math.random()*.15;think(o)}tx=o.ai.tx;ty=o.ai.ty}
@@ -340,10 +344,9 @@ function step(dt){
     eatPellets(c,true);
     for(let i=ejecta.length-1;i>=0;i--){const e=ejecta[i];if(c.m<16||now-e.born<.35&&e.ci===c.o.ci)continue;if(Math.hypot(e.x-c.x,e.y-c.y)<c.r){c.m+=e.m;ejecta.splice(i,1)}}
     for(const [pk,list] of remoteEj)for(const e of list){const key=pk+':'+e[0];if(c.m<16||ateEj.has(key))continue;if(Math.hypot(e[1]-c.x,e[2]-c.y)<c.r){c.m+=12;ateEj.add(key)}}
-    popThorns(c,true);c.r=rad(c.m);
+    popThorns(c);c.r=rad(c.m);
   }
   for(const c of remote){
-    eatPellets(c,false);popThorns(c,false);
     if(c.m>=16)for(let i=ejecta.length-1;i>=0;i--){const e=ejecta[i];if(Math.hypot(e.x-c.x,e.y-c.y)<c.r)ejecta.splice(i,1)}
   }
   // blobs on this device eating each other
@@ -405,7 +408,7 @@ async function joinRoom(code){
   if(nroom&&nroom!==nr)try{await nroom.leave()}catch(e){}
   nroom=nr;roomCode=code;joinedAt=now;myPeer=null;hostPeer=null;remotes.clear();remoteEj.clear();
   seed=strSeed(code);resetWorld();running=false;owners=[];player=null;isHost=false;
-  nroom.onPeers(ch=>ingest(ch.peers),()=>roomMsg('Lost the room connection. Leave and join again.'));
+  nroom.onPeers(ch=>guard(()=>ingest(ch.peers)),()=>roomMsg('Lost the room connection. Leave and join again.'));
   $('roomCode').textContent=code;$('roomJoin').hidden=true;$('roomInfo').hidden=false;
   $('play').textContent='Play in room '+code;roomMsg('');
   try{history.replaceState(null,'','#room-'+code.toLowerCase())}catch(e){}
@@ -431,8 +434,9 @@ $('copy').addEventListener('click',()=>{
 function cellsOf(o){return o.alive?o.cells.slice(0,16).map(c=>[c.id,Math.round(c.x),Math.round(c.y),Math.round(c.m*10)/10]):[]}
 function buildPresence(){
   const live=running&&player&&player.alive;
-  const P={v:2,d:myDmg,bl:bullets.slice(-12).map(b=>[Math.round(b.x),Math.round(b.y)]),t:myT,n:player?player.name:$('name').value.trim().slice(0,14),c:player?player.ci:0,al:live?1:0,cl:live?cellsOf(player):[],a:player?[Math.round(player.tx||0),Math.round(player.ty||0)]:[0,0],e:myEats,ej:ejecta.slice(-20).map(e=>[e.id,Math.round(e.x),Math.round(e.y),e.ci]),h:isHost?1:0,b:null};
+  const P={v:2,pg:recentP,pc:[chunkAt,pellets.slice(chunkAt,chunkAt+60).map(p=>p.g)],tg:thorns.map(t=>t.g),d:myDmg,bl:bullets.slice(-12).map(b=>[Math.round(b.x),Math.round(b.y)]),t:myT,n:player?player.name:$('name').value.trim().slice(0,14),c:player?player.ci:0,al:live?1:0,cl:live?cellsOf(player):[],a:player?[Math.round(player.tx||0),Math.round(player.ty||0)]:[0,0],e:myEats,ej:ejecta.slice(-20).map(e=>[e.id,Math.round(e.x),Math.round(e.y),e.ci]),h:isHost?1:0,b:null};
   if(isHost)P.b=owners.filter(o=>o.bot).map(o=>[o.oid,o.name,o.ci,cellsOf(o),Math.round(o.tx||0),Math.round(o.ty||0)]);
+  chunkAt=(chunkAt+60)%PELLETS;
   if(JSON.stringify(P).length>3900)P.ej=[];
   if(JSON.stringify(P).length>3900&&P.b)P.b.forEach(b=>b[3]=b[3].slice(0,1));
   return P;
@@ -448,6 +452,12 @@ function upsert(seen,peer,oid,name,ci,bot,cells,aim){
     let c=old.get(id);if(!c)c={id,o,x,y,m,r:rad(m)};c.tx=x;c.ty=y;c.tm=m;next.push(c)}
   o.cells=next;o.alive=next.length>0;seen.add(key);
 }
+function mergeVersions(s){ // highest version of each dot and thorn wins, so every device converges on the same map
+  const setP=(i,g)=>{i|=0;g=num(g);if(i>=0&&i<PELLETS&&g>pellets[i].g&&g<1e7){pellets[i].g=g;setPellet(i)}};
+  if(Array.isArray(s.pg))for(const e of s.pg.slice(0,80))if(Array.isArray(e))setP(e[0],e[1]);
+  if(Array.isArray(s.pc)&&Array.isArray(s.pc[1])){const o=s.pc[0]|0;s.pc[1].slice(0,80).forEach((g,k)=>setP(o+k,g))}
+  if(Array.isArray(s.tg))s.tg.slice(0,THORNS).forEach((g,i)=>{g=num(g);if(g>thorns[i].g&&g<1e7){thorns[i].g=g;setThorn(i)}});
+}
 function ingest(peers){
   for(const p of peers)if(p.sameTab)myPeer=p.peer;
   // host = earliest arrival still here; its device runs the bots for everyone
@@ -460,6 +470,7 @@ function ingest(peers){
     upsert(seen,p.peer,'p',s.n,s.c,false,s.al?s.cl:[],s.a);
     if(p.peer===hostPeer&&Array.isArray(s.b))for(const b of s.b.slice(0,20))if(Array.isArray(b))upsert(seen,p.peer,String(b[0]).slice(0,8),b[1],b[2],true,b[3],[b[4],b[5]]);
     if(Array.isArray(s.d))for(const e of s.d)if(Array.isArray(e)&&e[0]===myPeer){const k=p.peer+':d'+e[4];if(!done.has(k)){done.add(k);const o=owners.find(q=>q.oid===String(e[1])&&q.alive);const c=o&&(o.cells.find(q=>q.id===e[2])||o.cells[0]);if(c&&c.m>12){c.m-=Math.min(7,Math.max(0,num(e[3])),c.m-10);c.r=rad(c.m)}}}
+    mergeVersions(s);
     remoteBl.set(p.peer,Array.isArray(s.bl)?s.bl.filter(Array.isArray).slice(0,12).map(b=>[num(b[0]),num(b[1])]):[]);
     if(Array.isArray(s.e))for(const e of s.e)if(Array.isArray(e)&&e[0]===myPeer){const k=p.peer+':'+e[4];if(!done.has(k)){done.add(k);credit(String(e[1]),e[2],num(e[3]),String(e[5]||'a blob').slice(0,14),e[6])}}
     remoteEj.set(p.peer,Array.isArray(s.ej)?s.ej.filter(Array.isArray).slice(0,25).map(e=>[e[0],num(e[1]),num(e[2]),Math.abs(e[3]|0)%COLORS.length]):[]);
@@ -567,12 +578,15 @@ function hud(){
   $('lbl').replaceChildren(...lis);
   if(feed.length&&now-feed[0].at>5){feed.shift();renderFeed()}
 }
-let last=0,hudT=0,presT=0;
+let last=0,hudT=0,presT=0,peerT=0;
+let errN=0;
+function guard(f){try{f()}catch(e){errN++;console.error(e);if(errN<4)say('Oops, glitch skipped ('+String(e&&e.message||e).slice(0,40)+')')}}
 function loop(t){
+  requestAnimationFrame(loop); // schedule first, so an error can never stop the game
   const dt=Math.min(1/30,(t-last)/1000||0);last=t;
-  if(!document.hidden||nroom){step(dt);if(!document.hidden)draw();if((hudT-=dt)<=0){hudT=.25;hud()}
-    if(nroom&&(presT-=dt)<=0){presT=.066;nroom.presence(buildPresence()).catch(()=>{})}}
-  requestAnimationFrame(loop);
+  if(!document.hidden||nroom){guard(()=>step(dt));if(!document.hidden)guard(draw);if((hudT-=dt)<=0){hudT=.25;guard(hud)}
+    if(nroom&&(presT-=dt)<=0){presT=.066;guard(()=>nroom.presence(buildPresence()).catch(()=>{}))}
+    if(nroom&&(peerT-=dt)<=0){peerT=.5;guard(()=>ingest(nroom.peers()))}}
 }
 function start(data){
   try{const s=JSON.parse(localStorage.getItem('blobdish')||'{}');best=s.best||0;gamesPlayed=s.games||0;if(s.name)$('name').value=s.name}catch(e){}
