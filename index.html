@@ -73,7 +73,7 @@ button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 <div class="panel" id="menu">
   <div class="card">
     <h1>Blob Dish</h1>
-    <p>Eat the dots. Eat the smaller blobs. Grab glowing power-ups. Don't get eaten.</p>
+    <p>Eat the dots. Eat the smaller blobs. Grab glowing power-ups (red = blaster, pink = extra life). You get 3 lives.</p>
     <input id="name" maxlength="14" placeholder="Your blob's name" autocomplete="off" aria-label="Your blob's name">
     <button class="go" id="play">Play</button>
     <div class="friends">
@@ -151,7 +151,7 @@ const $=i=>document.getElementById(i);
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
 const WORLD=4000,PELLETS=700,THORNS=16,BOTS=12,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
-const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff'};
+const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
 const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Thorn shuffle! The thorns moved','Power-up party! Power-ups everywhere'];
 const NAMES=['Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
 const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -165,7 +165,7 @@ function strSeed(s){let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCode
 
 let owners=[],remotes=new Map(),pellets=[],ejecta=[],thorns=[],player=null,now=0,running=false,cam={x:WORLD/2,y:WORLD/2,s:1};
 let seed=strSeed(String(Math.random())),cid=1,best=0,stats={max:0,eaten:0,t0:0,by:''},gamesPlayed=0;
-let room=null,nroom=null,roomCode=null,myPeer=null,hostPeer=null,isHost=true,joinedAt=0,myEats=[],eid=0;
+let lives=3,bullets=[],myDmg=[],remoteBl=new Map(),room=null,nroom=null,roomCode=null,myPeer=null,hostPeer=null,isHost=true,joinedAt=0,myEats=[],eid=0;
 const done=new Set(),ateEj=new Set(),remoteEj=new Map(),myT=Date.now();
 const input={dx:0,dy:0,f:0,touch:null};
 const allOwners=()=>remotes.size?owners.concat([...remotes.values()]):owners;
@@ -176,7 +176,7 @@ function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);
 
 // ---- world pieces: pellets and thorns come from a shared seed, so friends in a room see the same ones
-function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?6:1);p.pw=r<.012?'speed':r<.022?'mega':r<.03?'magnet':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
+function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?6:1);p.pw=r<.012?'speed':r<.022?'mega':r<.03?'magnet':r<.039?'gun':r<.042?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
 function setThorn(i){const t=thorns[i];t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
 function resetWorld(){
   pellets=[];thorns=[];ejecta=[];
@@ -203,7 +203,7 @@ function startGame(){
   owners=owners.filter(o=>o!==player);
   const ci=roomCode?(Math.random()*COLORS.length|0):0;
   player={oid:'p',name:nm,ci,color:COLORS[ci],bot:false,cells:[],me:true};spawn(player,12);owners.push(player);
-  stats={max:12,eaten:0,t0:now,by:''};running=true;
+  stats={max:12,eaten:0,t0:now,by:''};running=true;lives=3;
   $('menu').hidden=true;$('over').hidden=true;
   if(gamesPlayed<=3){const t=$('tip');t.style.opacity=1;setTimeout(()=>t.style.opacity=0,6000)}
 }
@@ -274,7 +274,7 @@ function eatPellets(c,credit){
   const r2=c.r*c.r,x0=c.x-c.r,x1=c.x+c.r,y0=c.y-c.r,y1=c.y+c.r;
   for(let i=0;i<pellets.length;i++){const p=pellets[i];if(p.x<x0||p.x>x1||p.y<y0||p.y>y1)continue;const dx=p.x-c.x,dy=p.y-c.y;
     if(dx*dx+dy*dy<r2){if(credit){c.m+=p.m*(ev&&ev.type===1&&!p.pw?3:1);const me=c.o===player;
-      if(p.pw==='speed'){c.o.boost=now+5;if(me)say('Speed boost!')}else if(p.pw==='mega'){if(me)say('Mega dot: +30!')}else if(p.pw==='magnet'){c.o.magnet=now+7;if(me)say('Magnet: dots fly to you!')}}p.g++;setPellet(i)}}
+      if(p.pw==='speed'){c.o.boost=now+5;if(me)say('Speed boost!')}else if(p.pw==='mega'){if(me)say('Mega dot: +30!')}else if(p.pw==='magnet'){c.o.magnet=now+7;if(me)say('Magnet: dots fly to you!')}else if(p.pw==='gun'){c.o.gun=now+10;if(me)say('Blaster! Auto-firing for 10s')}else if(p.pw==='life'&&me){lives=Math.min(5,lives+1);say('Extra life! ♥ '+lives)}}p.g++;setPellet(i)}}
 }
 function popThorns(c,local){
   if(c.m<=130)return;
@@ -291,7 +291,9 @@ function tickEvent(){
 }
 function killedOwner(bo,byName){
   bo.alive=false;
-  if(bo===player){stats.by=byName;gameOver()}
+  if(bo===player){stats.by=byName;lives--;
+    if(lives>0){say('Lost a life! ♥ '+lives+' left');setTimeout(()=>{if(running&&player===bo&&!bo.alive){spawn(bo,12);bo.gun=bo.boost=bo.magnet=0}},1500)}
+    else gameOver()}
   else if(bo.bot)setTimeout(()=>{if(owners.includes(bo))spawn(bo,rnd(10,40))},2500);
 }
 function step(dt){
@@ -357,6 +359,16 @@ function step(dt){
         if(last){if(vo===player)say(a.o.name+' ate you');killedOwner(vo,a.o.name)}
         break;
       }}}
+  // blasters: auto-fire toward where the blob is heading
+  for(const o of owners){if(!o.alive||!(o.gun>now))continue;
+    if((o.fireT=(o.fireT||0)-dt)>0)continue;o.fireT=.28;
+    const c=o.cells.reduce((a,b)=>b.m>a.m?b:a);let dx=(o.tx??c.x+1)-c.x,dy=(o.ty??c.y)-c.y,d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;
+    bullets.push({id:cid++,x:c.x+dx*(c.r+6),y:c.y+dy*(c.r+6),vx:dx*1100,vy:dy*1100,t:.75,o})}
+  for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.t-=dt;let hit=false;
+    for(const c of local){if(c.dead||c.o===b.o||c.m<=12)continue;if(Math.hypot(c.x-b.x,c.y-b.y)<c.r){const d=Math.min(7,c.m-10);c.m-=d;c.r=rad(c.m);hit=d;break}}
+    if(!hit)for(const c of remote){if(c.tm<=12)continue;if(Math.hypot(c.x-b.x,c.y-b.y)<c.r){hit=7;myDmg.push([c.o.peer,c.o.oid,c.id,7,++eid]);if(myDmg.length>12)myDmg.shift();break}}
+    if(hit&&b.o.alive&&b.o.cells.length){const sc=b.o.cells[0];sc.m+=hit*.5;sc.r=rad(sc.m)}
+    if(hit||b.t<=0||b.x<0||b.y<0||b.x>WORLD||b.y>WORLD)bullets.splice(i,1)}
   if(ejecta.length>300)ejecta.splice(0,ejecta.length-300);
   if(running&&player.alive){const m=mass(player);if(m>stats.max)stats.max=m}
 }
@@ -412,7 +424,7 @@ $('copy').addEventListener('click',()=>{
 function cellsOf(o){return o.alive?o.cells.slice(0,16).map(c=>[c.id,Math.round(c.x),Math.round(c.y),Math.round(c.m*10)/10]):[]}
 function buildPresence(){
   const live=running&&player&&player.alive;
-  const P={v:2,t:myT,n:player?player.name:$('name').value.trim().slice(0,14),c:player?player.ci:0,al:live?1:0,cl:live?cellsOf(player):[],a:player?[Math.round(player.tx||0),Math.round(player.ty||0)]:[0,0],e:myEats,ej:ejecta.slice(-20).map(e=>[e.id,Math.round(e.x),Math.round(e.y),e.ci]),h:isHost?1:0,b:null};
+  const P={v:2,d:myDmg,bl:bullets.slice(-12).map(b=>[Math.round(b.x),Math.round(b.y)]),t:myT,n:player?player.name:$('name').value.trim().slice(0,14),c:player?player.ci:0,al:live?1:0,cl:live?cellsOf(player):[],a:player?[Math.round(player.tx||0),Math.round(player.ty||0)]:[0,0],e:myEats,ej:ejecta.slice(-20).map(e=>[e.id,Math.round(e.x),Math.round(e.y),e.ci]),h:isHost?1:0,b:null};
   if(isHost)P.b=owners.filter(o=>o.bot).map(o=>[o.oid,o.name,o.ci,cellsOf(o),Math.round(o.tx||0),Math.round(o.ty||0)]);
   if(JSON.stringify(P).length>3900)P.ej=[];
   if(JSON.stringify(P).length>3900&&P.b)P.b.forEach(b=>b[3]=b[3].slice(0,1));
@@ -440,11 +452,13 @@ function ingest(peers){
   for(const p of peers){if(p.sameTab)continue;const s=p.presence;if(!s||s.v!==2)continue;
     upsert(seen,p.peer,'p',s.n,s.c,false,s.al?s.cl:[],s.a);
     if(p.peer===hostPeer&&Array.isArray(s.b))for(const b of s.b.slice(0,20))if(Array.isArray(b))upsert(seen,p.peer,String(b[0]).slice(0,8),b[1],b[2],true,b[3],[b[4],b[5]]);
+    if(Array.isArray(s.d))for(const e of s.d)if(Array.isArray(e)&&e[0]===myPeer){const k=p.peer+':d'+e[4];if(!done.has(k)){done.add(k);const o=owners.find(q=>q.oid===String(e[1])&&q.alive);const c=o&&(o.cells.find(q=>q.id===e[2])||o.cells[0]);if(c&&c.m>12){c.m-=Math.min(7,Math.max(0,num(e[3])),c.m-10);c.r=rad(c.m)}}}
+    remoteBl.set(p.peer,Array.isArray(s.bl)?s.bl.filter(Array.isArray).slice(0,12).map(b=>[num(b[0]),num(b[1])]):[]);
     if(Array.isArray(s.e))for(const e of s.e)if(Array.isArray(e)&&e[0]===myPeer){const k=p.peer+':'+e[4];if(!done.has(k)){done.add(k);credit(String(e[1]),e[2],num(e[3]),String(e[5]||'a blob').slice(0,14),e[6])}}
     remoteEj.set(p.peer,Array.isArray(s.ej)?s.ej.filter(Array.isArray).slice(0,25).map(e=>[e[0],num(e[1]),num(e[2]),Math.abs(e[3]|0)%COLORS.length]):[]);
   }
   for(const k of [...remotes.keys()])if(!seen.has(k))remotes.delete(k);
-  for(const pk of [...remoteEj.keys()])if(!peers.some(p=>p.peer===pk))remoteEj.delete(pk);
+  for(const pk of [...remoteEj.keys()])if(!peers.some(p=>p.peer===pk)){remoteEj.delete(pk);remoteBl.delete(pk)}
   if(isHost&&!was){ // take over the bots from whoever ran them before
     for(const o of [...remotes.values()])if(o.bot){remotes.delete(o.key);
       const lo={oid:o.oid,name:o.name,ci:o.ci,color:o.color,bot:true,cells:[],alive:o.alive};
@@ -489,6 +503,7 @@ function drawCell(c){
   if(r>30){const n=Math.min(48,10+r/4|0),w=now*3+(c.x+c.y)*.01;for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,rr=r*(1+.02*Math.sin(a*5+w));const x=c.x+Math.cos(a)*rr,y=c.y+Math.sin(a)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}
   else ctx.arc(c.x,c.y,r,0,Math.PI*2);
   ctx.fill();ctx.stroke();
+  if(o.gun>now){ctx.strokeStyle=PW.gun;ctx.lineWidth=Math.max(4,r*.14);let gx=(o.tx??c.x+1)-c.x,gy=(o.ty??c.y)-c.y;const gd=Math.hypot(gx,gy)||1;ctx.beginPath();ctx.moveTo(c.x+gx/gd*r*.8,c.y+gy/gd*r*.8);ctx.lineTo(c.x+gx/gd*(r+16),c.y+gy/gd*(r+16));ctx.stroke()}
   if(o.magnet>now){ctx.strokeStyle=PW.magnet;ctx.lineWidth=2;ctx.setLineDash([6,8]);ctx.beginPath();ctx.arc(c.x,c.y,r+20,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
   if(o.boost>now){ctx.strokeStyle=GOLD;ctx.lineWidth=3;ctx.beginPath();ctx.arc(c.x,c.y,r+6,0,Math.PI*2);ctx.stroke()}
   ctx.fillStyle='#ffffff30';ctx.beginPath();ctx.ellipse(c.x-r*.35,c.y-r*.4,r*.28,r*.16,-.6,0,Math.PI*2);ctx.fill();
@@ -517,6 +532,9 @@ function draw(){
     if(p.gold){ctx.strokeStyle='#fff8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,(p.pw==='mega'?19:13)+Math.sin(now*5)*2,0,Math.PI*2);ctx.stroke()}}
   const ej=(x,y,col)=>{if(!vis(x,y,20))return;ctx.fillStyle=col;ctx.strokeStyle=dark(col);ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,rad(12)*.75,0,Math.PI*2);ctx.fill();ctx.stroke()};
   for(const e of ejecta)ej(e.x,e.y,e.c);
+  ctx.fillStyle='#ff3b3b';ctx.strokeStyle='#fff';ctx.lineWidth=2;
+  const bl=(x,y)=>{if(!vis(x,y,8))return;ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();ctx.stroke()};
+  for(const b of bullets)bl(b.x,b.y);for(const list of remoteBl.values())for(const b of list)bl(b[0],b[1]);
   for(const [pk,list] of remoteEj)for(const e of list)if(!ateEj.has(pk+':'+e[0]))ej(e[1],e[2],COLORS[e[3]]);
   const cells=[];for(const o of all)if(o.alive)for(const c of o.cells)if(vis(c.x,c.y,c.r))cells.push(c);
   cells.sort((a,b)=>a.m-b.m);
@@ -534,7 +552,7 @@ function drawMini(all){
 }
 function hud(){
   const m=player&&player.alive?Math.round(mass(player)):0;
-  $('score').firstChild.textContent='Mass '+m;$('score').lastChild.textContent='Best '+Math.max(best,running?Math.round(stats.max):0)+(roomCode?' · Room '+roomCode:'');
+  $('score').firstChild.textContent='Mass '+m;$('score').lastChild.textContent=(running?'♥'.repeat(Math.max(0,lives))+' · ':'')+'Best '+Math.max(best,running?Math.round(stats.max):0)+(roomCode?' · Room '+roomCode:'');
   const rank=allOwners().filter(o=>o.alive).map(o=>({o,m:mass(o)})).sort((a,b)=>b.m-a.m);
   const li=(r,i)=>{const e=document.createElement('li');e.value=i+1;e.textContent=r.o.name+' · '+Math.round(r.m);if(r.o===player)e.className='me';else if(!r.o.bot)e.className='friend';return e};
   const lis=rank.slice(0,6).map(li);
