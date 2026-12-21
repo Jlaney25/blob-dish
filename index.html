@@ -18,6 +18,7 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;disp
 #score small{display:block;font-size:14px;font-weight:500;opacity:.85}
 #feed{top:calc(78px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));font-size:14px;display:grid;gap:2px}
 #feed div{background:#05161ccc;border-radius:10px;padding:2px 10px;width:max-content;max-width:60vw}
+#event{left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom));background:#ff4f8bdd;color:#fff;border-radius:16px;padding:6px 16px;font-size:16px;width:max-content;max-width:90vw;text-align:center;transition:opacity .4s}
 #tip{width:max-content;max-width:90vw;left:50%;top:22%;transform:translateX(-50%);background:#05161cdd;border-radius:16px;padding:10px 18px;font-size:17px;text-align:center;transition:opacity .6s}
 #lb{top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));background:#05161ccc;border-radius:14px;padding:8px 12px;font-size:14px;min-width:150px}
 #lb b{display:block;font-size:15px;color:var(--lime);margin-bottom:2px}
@@ -63,6 +64,7 @@ button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 <canvas id="c"></canvas>
 <div id="score" class="hud">Mass 10<small>Best 0</small></div>
 <div id="feed" class="hud"></div>
+<div id="event" class="hud" style="opacity:0"></div>
 <div id="tip" class="hud" style="opacity:0">Drag to move · Eat anything smaller than you</div>
 <div id="lb" class="hud"><b>Top blobs</b><ol id="lbl"></ol></div>
 <canvas id="mini"></canvas>
@@ -71,7 +73,7 @@ button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 <div class="panel" id="menu">
   <div class="card">
     <h1>Blob Dish</h1>
-    <p>Eat the dots. Eat the smaller blobs. Don't get eaten.</p>
+    <p>Eat the dots. Eat the smaller blobs. Grab glowing power-ups. Don't get eaten.</p>
     <input id="name" maxlength="14" placeholder="Your blob's name" autocomplete="off" aria-label="Your blob's name">
     <button class="go" id="play">Play</button>
     <div class="friends">
@@ -149,11 +151,12 @@ const $=i=>document.getElementById(i);
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
 const WORLD=4000,PELLETS=700,THORNS=16,BOTS=12,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
-const GOLD='#ffd700';
+const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff'};
+const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Thorn shuffle! The thorns moved','Power-up party! Power-ups everywhere'];
 const NAMES=['Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
 const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let W=0,H=0,dpr=1;
-const rad=m=>Math.sqrt(m)*6+2, spd=m=>Math.max(40,300*Math.pow(m,-0.25));
+const rad=m=>Math.sqrt(m)*6+2, spd=m=>Math.max(60,420*Math.pow(m,-0.25));
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clampW=v=>Math.max(0,Math.min(WORLD,v));
 const num=(v,d=0)=>Number.isFinite(v)?v:d;
@@ -173,7 +176,7 @@ function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=inne
 addEventListener('resize',resize);
 
 // ---- world pieces: pellets and thorns come from a shared seed, so friends in a room see the same ones
-function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);p.gold=hr(seed,i,p.g,3)<.012;p.c=p.gold?GOLD:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.gold?6:1}
+function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?6:1);p.pw=r<.012?'speed':r<.022?'mega':r<.03?'magnet':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
 function setThorn(i){const t=thorns[i];t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
 function resetWorld(){
   pellets=[];thorns=[];ejecta=[];
@@ -270,11 +273,21 @@ function think(o){
 function eatPellets(c,credit){
   const r2=c.r*c.r,x0=c.x-c.r,x1=c.x+c.r,y0=c.y-c.r,y1=c.y+c.r;
   for(let i=0;i<pellets.length;i++){const p=pellets[i];if(p.x<x0||p.x>x1||p.y<y0||p.y>y1)continue;const dx=p.x-c.x,dy=p.y-c.y;
-    if(dx*dx+dy*dy<r2){if(credit){c.m+=p.m;if(p.gold){c.o.boost=now+5;if(c.o===player)say('Golden dot: speed boost!')}}p.g++;setPellet(i)}}
+    if(dx*dx+dy*dy<r2){if(credit){c.m+=p.m*(ev&&ev.type===1&&!p.pw?3:1);const me=c.o===player;
+      if(p.pw==='speed'){c.o.boost=now+5;if(me)say('Speed boost!')}else if(p.pw==='mega'){if(me)say('Mega dot: +30!')}else if(p.pw==='magnet'){c.o.magnet=now+7;if(me)say('Magnet: dots fly to you!')}}p.g++;setPellet(i)}}
 }
 function popThorns(c,local){
   if(c.m<=130)return;
   for(let i=0;i<thorns.length;i++){const t=thorns[i];if(Math.hypot(t.x-c.x,t.y-c.y)<c.r-t.r*.3){t.g++;setThorn(i);if(local)pop(c);return}}
+}
+// random events: every 40s, picked from the shared seed and the clock, so friends in a room get the same one
+let ev=null,lastEvN=-1;
+function tickEvent(){
+  const T=Date.now()/1000,n=Math.floor(T/40),into=T-n*40;
+  if(into<12){const type=Math.floor(hr(seed,n,0,9)*EVENTS.length);ev={n,type,left:12-into};
+    if(lastEvN!==n){lastEvN=n;if(type===2)thorns.forEach((t,i)=>{t.g=n*100+i;setThorn(i)});if(running)say(EVENTS[type])}}
+  else ev=null;
+  const b=$('event');if(ev){b.textContent=EVENTS[ev.type]+' · '+Math.ceil(ev.left)+'s';b.style.opacity=1}else b.style.opacity=0;
 }
 function killedOwner(bo,byName){
   bo.alive=false;
@@ -284,11 +297,13 @@ function killedOwner(bo,byName){
 function step(dt){
   now+=dt;
   for(const t of thorns)t.a+=dt*.3;
+  tickEvent();
+  for(const o of owners)if(o.alive&&o.magnet>now)for(const c of o.cells){const R2=(c.r+260)**2;for(const p of pellets){const dx=c.x-p.x,dy=c.y-p.y,d2=dx*dx+dy*dy;if(d2<R2&&d2>1){const d=Math.sqrt(d2);p.x+=dx/d*500*dt;p.y+=dy/d*500*dt}}}
   for(const o of owners){if(!o.alive)continue;
     let tx,ty,f=1;
     if(o.bot){if((o.ai.t-=dt)<=0){o.ai.t=.18+Math.random()*.15;think(o)}tx=o.ai.tx;ty=o.ai.ty}
     else{const c=center(o);tx=c.x+input.dx*1000;ty=c.y+input.dy*1000;f=input.f}
-    if(o.boost>now)f*=1.35;
+    if(o.boost>now)f*=1.5;if(ev&&ev.type===0)f*=1.4;
     o.tx=tx;o.ty=ty;
     for(const c of o.cells){
       const dx=tx-c.x,dy=ty-c.y,d=Math.hypot(dx,dy);
@@ -447,7 +462,7 @@ cv.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches
 cv.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(input.touch&&t.identifier===input.touch.id){input.touch.cx=t.clientX;input.touch.cy=t.clientY;let dx=t.clientX-input.touch.x,dy=t.clientY-input.touch.y,d=Math.hypot(dx,dy);
   if(d>70){input.touch.x=t.clientX-dx/d*70;input.touch.y=t.clientY-dy/d*70;d=70}
   input.dx=d?dx/d:0;input.dy=d?dy/d:0;input.f=Math.min(1,d/45)}},{passive:false});
-const tend=e=>{for(const t of e.changedTouches)if(input.touch&&t.identifier===input.touch.id){input.touch=null;input.f=0}};
+const tend=e=>{for(const t of e.changedTouches)if(input.touch&&t.identifier===input.touch.id){input.touch=null}}; // let go: keep gliding the same way
 cv.addEventListener('touchend',tend);cv.addEventListener('touchcancel',tend);
 function act(fn){if(running&&player&&player.alive)fn(player,player.tx,player.ty)}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();act(split)}else if(e.key==='w'||e.key==='W')act(eject)});
@@ -474,6 +489,7 @@ function drawCell(c){
   if(r>30){const n=Math.min(48,10+r/4|0),w=now*3+(c.x+c.y)*.01;for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,rr=r*(1+.02*Math.sin(a*5+w));const x=c.x+Math.cos(a)*rr,y=c.y+Math.sin(a)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}}
   else ctx.arc(c.x,c.y,r,0,Math.PI*2);
   ctx.fill();ctx.stroke();
+  if(o.magnet>now){ctx.strokeStyle=PW.magnet;ctx.lineWidth=2;ctx.setLineDash([6,8]);ctx.beginPath();ctx.arc(c.x,c.y,r+20,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
   if(o.boost>now){ctx.strokeStyle=GOLD;ctx.lineWidth=3;ctx.beginPath();ctx.arc(c.x,c.y,r+6,0,Math.PI*2);ctx.stroke()}
   ctx.fillStyle='#ffffff30';ctx.beginPath();ctx.ellipse(c.x-r*.35,c.y-r*.4,r*.28,r*.16,-.6,0,Math.PI*2);ctx.fill();
   let lx=(o.tx??c.x)-c.x,ly=(o.ty??c.y)-c.y;const ld=Math.hypot(lx,ly)||1;lx/=ld;ly/=ld;
@@ -497,8 +513,8 @@ function draw(){
   ctx.setTransform(dpr,0,0,dpr,0,0);drawGrid();
   const s=cam.s;ctx.setTransform(dpr*s,0,0,dpr*s,dpr*(W/2-cam.x*s),dpr*(H/2-cam.y*s));
   const vx0=cam.x-W/2/s-60,vx1=cam.x+W/2/s+60,vy0=cam.y-H/2/s-60,vy1=cam.y+H/2/s+60,vis=(x,y,r)=>x+r>vx0&&x-r<vx1&&y+r>vy0&&y-r<vy1;
-  for(const p of pellets){if(!vis(p.x,p.y,14))continue;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.gold?9:5,0,Math.PI*2);ctx.fill();
-    if(p.gold){ctx.strokeStyle='#fff8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,13+Math.sin(now*5)*2,0,Math.PI*2);ctx.stroke()}}
+  for(const p of pellets){if(!vis(p.x,p.y,14))continue;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.pw==='mega'?14:p.gold?9:5,0,Math.PI*2);ctx.fill();
+    if(p.gold){ctx.strokeStyle='#fff8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,(p.pw==='mega'?19:13)+Math.sin(now*5)*2,0,Math.PI*2);ctx.stroke()}}
   const ej=(x,y,col)=>{if(!vis(x,y,20))return;ctx.fillStyle=col;ctx.strokeStyle=dark(col);ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,rad(12)*.75,0,Math.PI*2);ctx.fill();ctx.stroke()};
   for(const e of ejecta)ej(e.x,e.y,e.c);
   for(const [pk,list] of remoteEj)for(const e of list)if(!ateEj.has(pk+':'+e[0]))ej(e[1],e[2],COLORS[e[3]]);
