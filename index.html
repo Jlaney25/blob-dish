@@ -73,7 +73,7 @@ button:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
 <div class="panel" id="menu">
   <div class="card">
     <h1>Blob Dish</h1>
-    <p>Eat the dots. Eat the smaller blobs. Grab glowing power-ups (red = blaster, pink = extra life). You get 3 lives.</p>
+    <p>Eat the dots. Eat the smaller blobs. Grab rare glowing power-ups (red = blaster, pink = extra life). You get 3 lives.</p>
     <input id="name" maxlength="14" placeholder="Your blob's name" autocomplete="off" aria-label="Your blob's name">
     <button class="go" id="play">Play</button>
     <div class="friends">
@@ -152,7 +152,7 @@ const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d'
 const WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
-const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Thorn shuffle! The thorns moved','Power-up party! Power-ups everywhere'];
+const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Power-up party! Power-ups everywhere'];
 const NAMES=['Bloop','Gobbles','Muncho','Sludge','Fizz','Biscuit','Turbo','Grub','Noodle','Pickles','Gloop','Squish','Mr Wobble','Nibbles','Jelly Joe','Blobert','Pudding','Gumdrop','Slurp','Ooze Lee','Bubbles','Chonk','Dot Muncher','Plasma','Goober','Mochi','Zap','Wiggles','Sir Blob','Puddle'];
 const CODECH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let W=0,H=0,dpr=1;
@@ -177,7 +177,7 @@ addEventListener('resize',resize);
 
 // ---- world pieces: pellets and thorns come from a shared seed, so friends in a room see the same ones
 function setPellet(i){const p=pellets[i];p.x=10+hr(seed,i,p.g,0)*(WORLD-20);p.y=10+hr(seed,i,p.g,1)*(WORLD-20);const r=hr(seed,i,p.g,3)/(ev&&ev.type===3?8:1);p.pw=r<.004?'speed':r<.007?'mega':r<.0095?'magnet':r<.012?'gun':r<.013?'life':null;p.gold=!!p.pw;p.c=p.pw?PW[p.pw]:COLORS[hr(seed,i,p.g,2)*COLORS.length|0];p.m=p.pw==='mega'?30:p.pw?6:1}
-function setThorn(i){const t=thorns[i];t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
+function setThorn(i){const t=thorns[i];t.safe=now+3;t.x=150+hr(seed,5000+i,t.g,0)*(WORLD-300);t.y=150+hr(seed,5000+i,t.g,1)*(WORLD-300);t.r=52;t.a=hr(seed,5000+i,t.g,2)*6}
 function resetWorld(){
   pellets=[];thorns=[];ejecta=[];
   for(let i=0;i<PELLETS;i++){pellets.push({g:0});setPellet(i)}
@@ -282,16 +282,19 @@ function eatPellets(c,credit){
 }
 function popThorns(c,local){
   if(c.m<=130)return;
-  for(let i=0;i<thorns.length;i++){const t=thorns[i];if(Math.hypot(t.x-c.x,t.y-c.y)<c.r-t.r*.3){t.g++;setThorn(i);if(local)pop(c);return}}
+  for(let i=0;i<thorns.length;i++){const t=thorns[i];if(t.safe>now)continue;if(Math.hypot(t.x-c.x,t.y-c.y)<c.r-t.r*.3){respawnThorn(i);if(local)pop(c);return}}
 }
 // random events: every 40s, picked from the shared seed and the clock, so friends in a room get the same one
 let ev=null,lastEvN=-1;
 function tickEvent(){
   const T=Date.now()/1000,n=Math.floor(T/40),into=T-n*40;
   if(into<12){const type=Math.floor(hr(seed,n,0,9)*EVENTS.length);ev={n,type,left:12-into};
-    if(lastEvN!==n){lastEvN=n;if(type===2)thorns.forEach((t,i)=>{t.g=n*100+i;setThorn(i)});if(running)say(EVENTS[type])}}
+    if(lastEvN!==n){lastEvN=n;if(running)say(EVENTS[type])}}
   else ev=null;
   const b=$('event');if(ev){b.textContent=EVENTS[ev.type]+' · '+Math.ceil(ev.left)+'s';b.style.opacity=1}else b.style.opacity=0;
+}
+function respawnThorn(i){ // pick the next spot that isn't on top of anyone
+  const t=thorns[i];for(let k=0;k<12;k++){t.g++;setThorn(i);let ok=true;for(const o of allOwners())for(const c of o.cells)if(Math.hypot(c.x-t.x,c.y-t.y)<c.r+t.r+150)ok=false;if(ok)return}
 }
 function killedOwner(bo,byName){
   bo.alive=false;
@@ -309,7 +312,7 @@ function step(dt){
     let tx,ty,f=1;
     if(o.bot){if((o.ai.t-=dt)<=0){o.ai.t=.18+Math.random()*.15;think(o)}tx=o.ai.tx;ty=o.ai.ty}
     else{const c=center(o);tx=c.x+input.dx*1000;ty=c.y+input.dy*1000;f=input.f}
-    if(o.boost>now)f*=1.5;if(ev&&ev.type===0)f*=1.4;
+    if(o.boost>now)f*=1.5;if(ev&&(ev.type===0||ev.type===2&&o.bot))f*=1.4;
     o.tx=tx;o.ty=ty;
     for(const c of o.cells){
       const dx=tx-c.x,dy=ty-c.y,d=Math.hypot(dx,dy);
