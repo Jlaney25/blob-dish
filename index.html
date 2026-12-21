@@ -202,7 +202,7 @@ addEventListener('unhandledrejection',e=>blobLog('ERROR (promise) '+String(e.rea
 addEventListener('pagehide',()=>blobLog('page closing/hidden by the phone'));
 {let nt='';try{nt=performance.getEntriesByType('navigation')[0].type}catch(e){}blobLog('page loaded'+(nt==='reload'?' (RELOADED: the phone or browser restarted the page)':nt?' ('+nt+')':''))}
 const cv=$('c'),ctx=cv.getContext('2d'),mini=$('mini'),mctx=mini.getContext('2d');
-const VER='v10',MAXP=60000,WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
+const VER='v11',MAXP=60000,WORLD=4000,PELLETS=700,THORNS=16,BOTS=20,ART=location.href.split('#')[0];
 const COLORS=['#ff4f8b','#ffb627','#3ddc97','#4cc9f0','#b388ff','#ff7a45','#f15bb5','#00f5d4','#fee440','#9b5de5','#ff6b6b','#5ad1ff'];
 const GOLD='#ffd700',PW={speed:GOLD,mega:'#c77dff',magnet:'#3ff2ff',gun:'#ff3b3b',life:'#ff8fab'};
 const EVENTS=['Sugar rush! Everyone is faster','Food frenzy! Dots are worth 3x','Bot frenzy! The bots are faster','Quick merge! Split pieces rejoin fast'];
@@ -247,7 +247,7 @@ function spawn(o,m){const p=freeSpot(300);o.cells=[mkCell(o,p.x,p.y,m)];o.alive=
 function makeBots(){
   const used=new Set(owners.map(o=>o.oid)),names=[...NAMES].sort(()=>Math.random()-.5);
   for(let i=0;owners.filter(o=>o.bot).length<BOTS&&i<40;i++){const oid='b'+i;if(used.has(oid))continue;
-    const o={oid,name:names[i%names.length],ci:i%COLORS.length,bot:true,cells:[],kind:KINDS[i%KINDS.length]};o.color=COLORS[o.ci];spawn(o,rnd(10,i<4?160:60));owners.push(o)}
+    const o={oid,name:names[i%names.length],ci:1+i%(COLORS.length-1),bot:true,cells:[],kind:KINDS[i%KINDS.length]};o.color=COLORS[o.ci];spawn(o,rnd(10,i<4?160:60));owners.push(o)}
 }
 const dropBots=()=>{owners=owners.filter(o=>!o.bot)};
 
@@ -363,14 +363,16 @@ function respawnThorn(i){ // pick the next spot that isn't on top of anyone
 function killedOwner(bo,byName){
   bo.alive=false;
   if(bo===player){stats.by=byName;lives--;
-    if(lives>0){say('Lost a life! ♥ '+lives+' left');setTimeout(()=>{if(running&&player===bo&&!bo.alive){spawn(bo,12);bo.gun=bo.boost=bo.magnet=0}},1500)}
+    if(lives>0){say('Lost a life! ♥ '+lives+' left');bo.respawnAt=now+1.5}
     else gameOver()}
-  else if(bo.bot)setTimeout(()=>{if(owners.includes(bo))spawn(bo,rnd(10,40))},2500);
+  else if(bo.bot)bo.respawnAt=now+2.5;
 }
 function step(dt){
   now+=dt;
   for(const t of thorns)t.a+=dt*.3;
   tickEvent();
+  // respawns run on game time (not wall-clock timers), so pauses and room changes can't leave blobs stuck dead
+  for(const o of owners)if(!o.alive&&o.respawnAt&&now>=o.respawnAt&&(o.bot||(o===player&&running))){o.respawnAt=0;spawn(o,o.bot?rnd(10,40):12);o.gun=o.boost=o.magnet=0}
   for(const o of owners){if(!o.alive)continue;
     let tx,ty,f=1;
     if(o.bot){if((o.ai.t-=dt)<=0){o.ai.t=.18+Math.random()*.15;think(o)}tx=o.ai.tx;ty=o.ai.ty}
