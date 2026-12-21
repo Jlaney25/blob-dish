@@ -57,5 +57,5 @@ await B.send('Page.reload',{});await sleep(6000);
 console.log('8 B page reloaded -> auto-rejoined & playing?',await B.ev("JSON.stringify({room:document.body.classList.contains('inroom'),playing:document.getElementById('menu').hidden,alive:!!(__blob.player&&__blob.player.alive)})"));
 console.log('B log (newest first):\n'+(await B.ev("document.querySelector('.log').textContent")).split('\n').slice(0,12).join('\n'));
 console.log('A log (newest first):\n'+(await A.ev("document.querySelector('.log').textContent")).split('\n').slice(0,10).join('\n'));
-console.log('final A',await st(A));console.log('final B',await st(B));
+console.log('versions/warn A:',await A.ev("document.getElementById('ver').textContent+' | '+document.getElementById('warn').textContent"));console.log('final A',await st(A));console.log('final B',await st(B));
 console.log('errors',errs);ch.kill();process.exit(0);
